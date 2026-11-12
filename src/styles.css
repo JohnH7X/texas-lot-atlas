@@ -237,3 +237,16 @@ body.dragging,body.dragging .drag-handle{cursor:grabbing;user-select:none}
 .here-status{position:absolute;right:25px;bottom:202px;z-index:3;background:#fff;border:1px solid #d8dccf;border-radius:6px;padding:8px 11px;font-size:11px;color:#4b5a4a;max-width:260px;box-shadow:0 2px 8px rgba(0,0,0,.1)}
 .maplibregl-ctrl-group:has(.maplibregl-ctrl-geolocate){display:none!important}
 @media(max-width:760px){.here-button{bottom:146px;right:52px;padding:8px 12px;font-size:11px}.here-status{bottom:190px;right:12px}}
+/* Properties sent from another app: numbered pins and a list in the rail */
+.dre-pin{width:26px;height:26px;border-radius:50%;background:#2f5d4a;color:#fff;border:2px solid #fff;box-shadow:0 2px 6px #0006;display:flex;align-items:center;justify-content:center;font:700 11px/1 'DM Sans',sans-serif;padding:0}
+.dre-pin>*,.dre-pin{font-style:normal}
+.dre-pin{text-align:center}
+.dre-pin.rated{background:#db2777}
+.dre-pin.active{outline:3px solid #ffd400;z-index:3}
+.dre-pin.small{width:20px;height:20px;font-size:10px;flex:none;box-shadow:none;border-width:1px}
+.pin-list{margin-top:14px;border-top:1px solid #e1e5dc;max-height:240px;overflow:auto}
+.pin-list-head{display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#6c7b66;padding:10px 0 6px}
+.pin-row{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:7px 4px;border-bottom:1px solid #e7e9e1;font-size:11px;color:#314735}
+.pin-row:hover,.pin-row.on{background:#eef2e9}
+.pin-row span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pin-row em{font-style:normal;color:#db2777;font-size:10px;flex:none}
