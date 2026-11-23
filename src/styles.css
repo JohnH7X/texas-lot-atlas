@@ -232,3 +232,8 @@ body.dragging,body.dragging .drag-handle{cursor:grabbing;user-select:none}
 .lot-tip .tip-sale{display:flex;justify-content:space-between;gap:14px;margin-top:3px}
 .lot-tip .tip-sale span{color:#5b6b63}
 .lot-tip small{display:block;margin-top:2px}
+
+.here-button{position:absolute;right:25px;bottom:158px;z-index:3;display:flex;align-items:center;gap:7px;background:#1a73e8;color:#fff;border-radius:999px;padding:9px 14px;font-size:12px;font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,.18)}.here-button:hover{background:#1663c7}
+.here-status{position:absolute;right:25px;bottom:202px;z-index:3;background:#fff;border:1px solid #d8dccf;border-radius:6px;padding:8px 11px;font-size:11px;color:#4b5a4a;max-width:260px;box-shadow:0 2px 8px rgba(0,0,0,.1)}
+.maplibregl-ctrl-group:has(.maplibregl-ctrl-geolocate){display:none!important}
+@media(max-width:760px){.here-button{bottom:146px;right:52px;padding:8px 12px;font-size:11px}.here-status{bottom:190px;right:12px}}
