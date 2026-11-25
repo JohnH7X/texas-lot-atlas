@@ -295,8 +295,8 @@ export default function MapView(props: Props) {
             if (!instance || e.originalEvent.button !== 2) return;
             const hit = instance.getLayer('lot-hit') ? instance.queryRenderedFeatures(e.point, { layers: ['lot-hit'] })[0]?.properties : undefined;
             if (!hit) return;
-            const raw = String(hit.PHY_ADDR1 || '').trim(), addr = raw && !/^UNASSIGNED/i.test(raw) ? raw : '';
-            const text = addr || String(hit.LABEL || hit.PARCEL_ID || '').trim();
+            const raw = String(hit.SITUS_ADDR || hit.PHY_ADDR1 || '').replace(/\s+,/g, ',').trim(), addr = raw && !/^UNASSIGNED/i.test(raw) ? raw : '';
+            const text = addr || String(hit.LABEL || hit.PROP_ID || hit.PARCEL_ID || '').trim();
             if (!text) return;
             copied = { text, ok: copyText(text), kind: addr ? 'address' : 'parcel number' };
           });
@@ -455,3 +455,4 @@ export default function MapView(props: Props) {
     <div className="map-caption"><span className="live-dot" /> MUNICIPAL OPEN DATA <span className="caption-divider">/</span> MONTRÉAL, QUÉBEC</div>
   </div>;
 }
+const esc = (v: unknown) => String(v ?? '').replace(/[<>&"]/g, '');
