@@ -95,7 +95,9 @@ export const LISTING_FIELDS: Field[] = [
   { key: 'agentRemarks', label: 'Agent remarks', type: 'area' }
 ];
 
-export const DOC_CATEGORIES = ['Listing / buyer agreement', 'IABS', 'Seller’s Disclosure Notice', 'Survey / T-47', 'Title commitment', 'Inspection', 'HOA / MUD documents', 'Photos', 'Contract & addenda', 'Other'];
+export const DOC_CATEGORIES = ['Property disclosure', 'Survey / T-47', 'Title commitment', 'Inspection', 'HOA / MUD documents', 'Photos', 'Contract & addenda', 'Other'];
+/** Older documents were filed under seller/buyer and broker categories; show them under neutral names. */
+export const docCategory = (c: string) => ({ 'Seller’s disclosure': 'Property disclosure', 'Listing / buyer agreement': 'Contract', 'Brokerage relationship disclosure': 'Other' } as Record<string, string>)[c] ?? c;
 
 // ---- pre-offer findings filled in from what the atlas already knows about the parcel ----
 
