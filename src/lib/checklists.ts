@@ -68,7 +68,7 @@ export const PREOFFER_CHECKS: Check[] = [
   { key: 'hydrant', label: 'Infrastructure · Fire hydrant and fire station distance (insurance rating)' },
   { key: 'flood', label: 'FEMA flood zone checked (and flood insurance quote)', url: 'https://msc.fema.gov/portal/search' },
   { key: 'environment', label: 'TCEQ records searched (contamination, OSSF)', url: 'https://www.tceq.texas.gov/agency/data/records-services' },
-  { key: 'disclosure', label: 'Seller’s Disclosure Notice received and reviewed' },
+  { key: 'disclosure', label: 'Disclosure notice received and reviewed' },
   { key: 'lead', label: 'Lead-based paint addendum (built before 1978)' },
   { key: 'mud', label: 'MUD / PID notice (Water Code §49.452) if applicable' },
   { key: 'hoa', label: 'HOA addendum, resale certificate and subdivision information' },
@@ -77,7 +77,7 @@ export const PREOFFER_CHECKS: Check[] = [
   { key: 'minerals', label: 'Mineral reservations and leases reviewed' },
   { key: 'financing', label: 'Third-party financing addendum and appraisal' },
   { key: 'insurance', label: 'Homeowners and windstorm (TWIA on the coast) insurance quotes' },
-  { key: 'taxes', label: 'Taxes estimated without the seller’s exemptions; rollback taxes on ag land' },
+  { key: 'taxes', label: 'Taxes estimated without the current owner’s exemptions; rollback taxes on ag land' },
   { key: 'valuation', label: 'Price compared with the appraised market value' },
   { key: 'closing', label: 'Option fee, earnest money, closing and possession dates agreed' }
 ];
