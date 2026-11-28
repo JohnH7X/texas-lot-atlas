@@ -223,8 +223,8 @@ export async function lotAtPoint([lng, lat]: [number, number], signal?: AbortSig
  *  within ~4 m of the point the smallest one wins (the unit, not the master tract). Otherwise the usual parcel-at-point lookup. */
 export async function pinParcelAt([lng, lat]: [number, number], signal?: AbortSignal): Promise<LotFeature | null> {
   const r = 0.00012; // ~13 m
-  const near = (await query({ geometry: [lng - r, lat - r * 0.9, lng + r, lat + r * 0.9].join(','), geometryType: 'esriGeometryEnvelope', inSR: '4326',
-    spatialRel: 'esriSpatialRelIntersects', returnGeometry: 'true' }, signal)).features.filter(f => f.geometry);
+  const box = [lng - r, lat - r * 0.9, lng + r, lat + r * 0.9];
+  const near = (await identify(box.join(','), 'esriGeometryEnvelope', box, signal)).features.filter((f): f is LotFeature => !!f.geometry);
   const kx = Math.cos(lat * Math.PI / 180), M = 111320; // metres per degree of latitude
   const metres = (f: LotFeature) => {
     const polys = polygons(f);
