@@ -7,6 +7,9 @@ import type { FeatureCollection, Polygon } from 'geojson';
 import { FT_PER_M, LOT_MIN_ZOOM, lotEdges, lotsInBounds, saleBandOf, streetViewUrl, type LotFeature, hoverSales } from '../lib/lots';
 import { MY_PIN_STATUS, type MyPin } from '../lib/myPins';
 
+// Texas is a non-disclosure state: the roll has no sale prices, so the latest-sale colour scale stays hidden.
+const SHOW_SALE_SCALE = false;
+
 interface Props {
   initial: ViewState;
   selected: Zone | null;
@@ -62,7 +65,7 @@ export default function MapView(props: Props) {
   const [satellite, setSatellite] = useState(() => { if (/(^|[#&?])map=satellite/.test(window.location.hash + window.location.search)) return true; try { return localStorage.getItem('atlas-basemap') === 'satellite'; } catch { return false; } });
   const refreshLotsRef = useRef<() => void>(() => {});
   const pinMarkers = useRef<maplibregl.Marker[]>([]);
-  const [saleColors, setSaleColors] = useState(() => { try { return localStorage.getItem('atlas-sale-colors') !== '0'; } catch { return true; } });
+  const [saleColors, setSaleColors] = useState(() => { if (!SHOW_SALE_SCALE) return false; try { return localStorage.getItem('atlas-sale-colors') !== '0'; } catch { return true; } });
   const [saleCounts, setSaleCounts] = useState<{ s2026: number; s2025: number; sOlder: number; none: number } | null>(null);
 
   // Properties sent from another app: numbered pins (pink when rated), and zoom to fit them all.
@@ -442,7 +445,7 @@ export default function MapView(props: Props) {
     {hereStatus && <div className="here-status" role="status">{hereStatus}</div>}
     {ready && <div className="basemap-switch" role="group" aria-label="Basemap"><button className={satellite ? '' : 'on'} aria-pressed={!satellite} onClick={() => setSatellite(false)}>Map</button><button className={satellite ? 'on' : ''} aria-pressed={satellite} onClick={() => setSatellite(true)}>Satellite</button></div>}
     {lotStatus && <div className="lot-status" role="status">{lotStatus}</div>}
-    {ready && saleCounts && <div className="sale-scale" role="group" aria-label="Latest sale colours">
+    {SHOW_SALE_SCALE && ready && saleCounts && <div className="sale-scale" role="group" aria-label="Latest sale colours">
       <div className="sale-scale-head"><strong>Latest sale</strong><button className={`toggle ${saleColors ? 'on' : ''}`} role="switch" aria-checked={saleColors} aria-label="Colour lots by latest sale" onClick={() => setSaleColors(v => !v)}><span/></button></div>
       {saleColors && <ul>
         <li><i style={{ background: '#d6336c' }}/>2026<b>{saleCounts.s2026}</b></li>
