@@ -40,7 +40,7 @@ export function readProps(hash = window.location.hash): Pin[] {
     for (const row of arr.slice(0, 300)) {
       if (!Array.isArray(row)) continue;
       const lng = Number(row[0]), lat = Number(row[1]);
-      if (!Number.isFinite(lng) || !Number.isFinite(lat) || lng < -88.5 || lng > -79 || lat < 23.8 || lat > 31.6) continue;
+      if (!Number.isFinite(lng) || !Number.isFinite(lat) || lng < -107.5 || lng > -92.8 || lat < 25.2 || lat > 37.2) continue; // Texas
       const stars = Math.max(0, Math.min(5, Math.round(Number(row[3]) || 0)));
       out.push({ n: out.length + 1, lng, lat, addr: String(row[2] || '').slice(0, 160), stars });
     }
