@@ -78,17 +78,17 @@ export default function App() {
   }, [mine.pins]); // eslint-disable-line react-hooks/exhaustive-deps
   async function movePin(id: string, lng: number, lat: number) {
     const old = mine.pins.find(p => p.id === id); if (!old) return;
+    // The pin stays exactly where it was dropped; the parcel under it (if any) fills in its address and parcel.
+    mine.update(id, { lng, lat });
     try {
-      const lot = await pinParcelAt([lng, lat]); const c = lot && lotCenter(lot);
-      if (lot && c) {
+      const lot = await pinParcelAt([lng, lat]);
+      if (lot) {
         const on = parcelOf(lot);
         // Keep a name you typed; replace one that was just the old parcel's address or "Pin N".
         const auto = !old.label || /^Pin \d+$/.test(old.label) || old.label === old.address;
-        mine.update(id, { lng: c[0], lat: c[1], ...on, ...(auto && on.address ? { label: on.address } : {}) });
-        return;
+        mine.update(id, { ...on, ...(auto && on.address ? { label: on.address } : {}), lng, lat });
       }
-    } catch { /* lookup failed: put it back */ }
-    mine.update(id, { lng: old.lng, lat: old.lat }); // no parcel where it was dropped: back to its parcel
+    } catch { /* lookup failed: the pin still stays where it was dropped */ }
   }
   useEffect(() => {
     if (!placing) return;
