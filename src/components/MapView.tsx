@@ -36,6 +36,8 @@ interface Props {
   onPlacePinClick?: (id: string) => void;
   /** Texas CMBS loans maturing 2026–2028 with a modeled funding gap (public/data/cmbs-texas-gaps.geojson). */
   cmbsTx?: boolean;
+  /** Due-date groups (`due` property) shown on the Texas CMBS layer. */
+  cmbsTxBands?: string[];
   onLotClick: (lot: string) => void;
   onPointClick?: (coordinates: [number, number]) => void;
   onSelect: (code: string) => void;
@@ -228,12 +230,13 @@ export default function MapView(props: Props) {
           for (const [pfx, url] of [['cmbstx', '/data/cmbs-texas-gaps.geojson']] as const) {
             const vis = callbacks.current.cmbsTx ? 'visible' : 'none';
             instance.addSource(pfx, { type: 'geojson', data: url });
-            instance.addLayer({ id: `${pfx}-circle`, type: 'circle', source: pfx, layout: { visibility: vis }, paint: {
+            const due: maplibregl.FilterSpecification = ['in', ['get', 'due'], ['literal', callbacks.current.cmbsTxBands || []]];
+            instance.addLayer({ id: `${pfx}-circle`, type: 'circle', source: pfx, filter: due, layout: { visibility: vis }, paint: {
               'circle-color': ['match', ['get', 'band'], 'high', '#b9533f', 'medium', '#e08a00', 'verify', '#7c3aed', '#1f4f7a'],
               'circle-radius': ['interpolate', ['linear'], ['sqrt', ['get', 'balance']], 1500, 6, 12000, 22],
               'circle-opacity': ['case', ['<=', ['get', 'months'], 18], 0.92, 0.5],
               'circle-stroke-color': '#ffffff', 'circle-stroke-width': ['case', ['<=', ['get', 'months'], 18], 2.5, 1] } });
-            if (instance.getStyle().glyphs) instance.addLayer({ id: `${pfx}-label`, type: 'symbol', source: pfx, minzoom: 12, layout: { visibility: vis,
+            if (instance.getStyle().glyphs) instance.addLayer({ id: `${pfx}-label`, type: 'symbol', source: pfx, minzoom: 12, filter: due, layout: { visibility: vis,
               'text-field': ['get', 'title'], 'text-font': ['Noto Sans Regular'], 'text-size': 11, 'text-offset': [0, 1.6], 'text-anchor': 'top', 'text-max-width': 10, 'text-optional': true },
               paint: { 'text-color': '#16283f', 'text-halo-color': '#ffffff', 'text-halo-width': 1.6 } });
             const usd = (n: number) => n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : `$${Math.round(n).toLocaleString()}`;
@@ -475,8 +478,8 @@ export default function MapView(props: Props) {
   }, [props.placeFit, ready]);
   useEffect(() => {
     const m = map.current; if (!m || !ready) return;
-    for (const id of ['cmbstx-circle', 'cmbstx-label']) if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', props.cmbsTx ? 'visible' : 'none');
-  }, [props.cmbsTx, ready]);
+    for (const id of ['cmbstx-circle', 'cmbstx-label']) if (m.getLayer(id)) { m.setLayoutProperty(id, 'visibility', props.cmbsTx ? 'visible' : 'none'); m.setFilter(id, ['in', ['get', 'due'], ['literal', props.cmbsTxBands || []]]); }
+  }, [props.cmbsTx, props.cmbsTxBands, ready]);
   useEffect(() => {
     const m = map.current; if (!m || !ready) return;
     for (const id of ['lot-sale-fill', 'lot-sale-label']) if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', saleColors ? 'visible' : 'none');

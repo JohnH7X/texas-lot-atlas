@@ -17,6 +17,15 @@ import { FAMILIES, type Metadata, type Pin, type SearchResult, type ViewState, t
 const numberFormat = new Intl.NumberFormat('en-US');
 const ZONING_GUIDE = 'https://www.nyc.gov/site/planning/zoning/districts-tools.page';
 
+/** Due-date groups (the `due` property of each CMBS loan), same as the Florida atlas. */
+const CMBS_BANDS = [
+  { id: 'd12', label: 'Due within 12 months', color: '#b9533f' },
+  { id: 'd24', label: 'Due in 13–24 months', color: '#e08a00' },
+  { id: 'd60', label: 'Due in 25–60 months', color: '#1f4f7a' },
+  { id: 'later', label: 'Due after 60 months', color: '#7a8794' },
+  { id: 'verify', label: 'Due date past or unverified', color: '#7c3aed' },
+];
+
 export default function App() {
   const [initial] = useState(readView);
   const [view, setView] = useState<ViewState>(initial);
@@ -88,7 +97,11 @@ export default function App() {
   }, [placing]);
   const [truncated, setTruncated] = useState(false);
   const [focus, setFocus] = useState<{ coordinates: [number, number]; zoom: number; serial: number } | null>(null);
-  const [cmbsTxOn, setCmbsTxOn] = useState(() => { try { return localStorage.getItem('atlas-cmbs-tx') === '1'; } catch { return false; } });
+  // A link with #cmbs=1 (or ?cmbs=1) opens with the CMBS loan layer and every due date switched on.
+  const cmbsLink = (() => { try { return new URLSearchParams(location.hash.replace(/^#/, '')).get('cmbs') === '1' || new URLSearchParams(location.search).get('cmbs') === '1'; } catch { return false; } })();
+  const [cmbsTxBands, setCmbsTxBands] = useState<string[]>(() => { if (!cmbsLink) try { const v = JSON.parse(localStorage.getItem('atlas-cmbs-tx-bands') || 'null'); if (Array.isArray(v)) return v.filter(x => CMBS_BANDS.some(b => b.id === x)); } catch { /* ignore */ } return CMBS_BANDS.map(b => b.id); });
+  useEffect(() => { try { localStorage.setItem('atlas-cmbs-tx-bands', JSON.stringify(cmbsTxBands)); } catch { /* ignore */ } }, [cmbsTxBands]);
+  const [cmbsTxOn, setCmbsTxOn] = useState(() => { if (cmbsLink) return true; try { return localStorage.getItem('atlas-cmbs-tx') === '1'; } catch { return false; } });
   useEffect(() => { try { localStorage.setItem('atlas-cmbs-tx', cmbsTxOn ? '1' : '0'); } catch { /* ignore */ } }, [cmbsTxOn]);
   const [selectedAddress, setSelectedAddress] = useState('');
   const [addressCoordinates, setAddressCoordinates] = useState<[number, number] | null>(null);
@@ -353,7 +366,7 @@ export default function App() {
       <nav className="header-actions"><button className="quiet-button" onClick={() => { setReportLot(null); setReportsOpen(true); }}><FolderOpen size={16}/> Property files</button><button className="quiet-button about-button" onClick={() => setAbout(true)}><Info size={16}/> About the data</button><button className="share-button" onClick={share}>{shareMessage === 'Link copied' ? <Check size={16}/> : <Copy size={16}/>}<span>{shareMessage || 'Share view'}</span></button></nav>
     </header>
     <main className="workspace">
-      {metadata && <MapView cmbsTx={cmbsTxOn} initial={initial} selected={selected} milieu={view.milieu} zoneFilter={view.zoneFilter} activityTypes={scopeTypes} visible={view.visible} opacity={opacity} focus={focus} addressCoordinates={addressCoordinates}
+      {metadata && <MapView cmbsTx={cmbsTxOn} cmbsTxBands={cmbsTxBands} initial={initial} selected={selected} milieu={view.milieu} zoneFilter={view.zoneFilter} activityTypes={scopeTypes} visible={view.visible} opacity={opacity} focus={focus} addressCoordinates={addressCoordinates}
         lotsVisible={lotsVisible} selectedLot={selectedLot} myPins={mine.pins} activeMyPin={activeMine} placing={placing} onPlace={(lng, lat) => void dropPin(lng, lat)} onMyPinClick={id => { setActiveMine(id); setRailOpen(true); }} onMyPinMove={(id, lng, lat) => void movePin(id, lng, lat)} pins={pins} activePin={activePin} onPinClick={choosePin} placePins={!query && browse ? browseList.map(r => ({ id: r.id, title: r.title, coordinates: r.coordinates })) : undefined} placeFit={placeFit} onPlacePinClick={id => { const r = browseList.find(x => x.id === id); if (r) void choose(r); }} onLotClick={lot => void openMapLot(lot)} onPointClick={c => void lotAt(c)}
         onSelect={code => { setView(current => ({ ...current, zone: code })); const z = zones.find(x => x.code === code); if (z && scope && zoneCity(z) !== scope) setScope(zoneCity(z)); }}
         onMove={position => setView(current => ({ ...current, ...position }))}/>}
@@ -400,8 +413,9 @@ export default function App() {
         <details className="filters" open={filtersOpen} onToggle={e => setFiltersOpen((e.target as HTMLDetailsElement).open)}>
           <summary><Layers size={16}/> Layers & filters<span className="filters-state">{scope}{view.milieu ? ' · filtered' : ''}</span><ChevronDown size={14}/></summary>
           <div className="filters-body">
-            <div className="toggle-row"><span>CMBS refinance gaps, Texas (2026–28)</span><button className={`toggle ${cmbsTxOn ? 'on' : ''}`} role="switch" aria-checked={cmbsTxOn} aria-label="Show Texas CMBS loans maturing 2026 to 2028 with a funding gap" onClick={() => { const on = !cmbsTxOn; setCmbsTxOn(on); if (on) setFocus({ coordinates: [-97.6, 30.6], zoom: 6, serial: Date.now() }); }}><span/></button></div>
+            <div className="toggle-row"><span>CMBS refinance gaps, Texas</span><button className={`toggle ${cmbsTxOn ? 'on' : ''}`} role="switch" aria-checked={cmbsTxOn} aria-label="Show Texas CMBS loans maturing 2026 to 2028 with a funding gap" onClick={() => { const on = !cmbsTxOn; setCmbsTxOn(on); if (on) setFocus({ coordinates: [-97.6, 30.6], zoom: 6, serial: Date.now() }); }}><span/></button></div>
             {cmbsTxOn && <div className="pb-layers">
+              {CMBS_BANDS.map(b => <label key={b.id}><input type="checkbox" checked={cmbsTxBands.includes(b.id)} onChange={e => { const add = e.target.checked; setCmbsTxBands(cur => add ? [...cur, b.id] : cur.filter(x => x !== b.id)); }}/> <i className="pb-dot" style={{ background: b.color }}/>{b.label} ({({"verify": 4, "d12": 23, "d24": 30, "d60": 3} as Record<string, number>)[b.id] ?? 0})</label>)}
               <div className="fw-legend">{[['High priority', '#b9533f'], ['Medium', '#e08a00'], ['Monitor', '#1f4f7a'], ['Needs verification', '#7c3aed']].map(([l, c]) => <span key={l}><i className="pb-dot" style={{ background: c }}/>{l}</span>)}</div>
               <small>60 public CMBS loans maturing in 2026–2028 whose income would not cover a refinance at 7%, 25-yr amortization, 1.25x DSCR and 8% debt yield ($311.5M of modeled gaps). Purple: already past maturity or a multi-property loan. Not mapped (no usable address or geocode): Helios Plaza, Houston ($118.5M, Oct 2026); Aspen Heights, Corpus Christi; Southwood Tower, Shenandoah; Palmhurst Village; Parker Square Apartments and Keep Self Storage, Houston; San Antonio Multifamily Trio; Cen Tex Self Storage Portfolio; The Shoppes of Kemah. cmbs.news SEC data as of Nov 12, 2026.</small>
             </div>}
