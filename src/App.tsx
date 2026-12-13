@@ -50,7 +50,7 @@ export default function App() {
   const parcelOf = (lot: LotFeature) => { const pr = lot.properties as Record<string, unknown>; return { parcel: String(pr.PROP_ID || pr.GEO_ID || pr.NO_LOT || ''), address: String(pr.SITUS_ADDR || pr.LABEL || '').replace(/\s+,/g, ',').trim() }; };
   async function dropPin(lng: number, lat: number) {
     let at: [number, number] = [lng, lat], on: { parcel: string; address: string } | undefined;
-    try { const lot = await pinParcelAt([lng, lat]); const c = lot && lotCenter(lot); if (lot && c) { at = c; on = parcelOf(lot); } } catch { /* no parcel here: keep the clicked spot */ }
+    try { const lot = await pinParcelAt([lng, lat]); const c = lot && lotCenter(lot); if (lot && c) { on = parcelOf(lot); } } catch { /* no parcel here: keep the clicked spot */ }
     setActiveMine(mine.add(at[0], at[1], on?.address || '', on)); setRailOpen(true);
   }
   // Pins saved before pins stuck to parcels: snap each one (once) to the parcel under it, a few at a time. "-" marks a pin
