@@ -11,7 +11,7 @@ import { useMyPins } from './lib/myPins';
 import { BROWSE_CHIPS, browseCategory, searchAtlas, type BrowseChip } from './lib/search';
 import { territoryAt } from './lib/territory';
 import { useDrag } from './lib/useDrag';
-import { findLot, lotAtPoint, lotCenter, normalizeLot, pinParcelAt, streetViewUrl, type LotFeature } from './lib/lots';
+import { findLot, findParcels, insidePoint, ID_COUNTIES, lotAtPoint, lotCenter, normalizeLot, pinParcelAt, streetViewUrl, type LotFeature } from './lib/lots';
 import { FAMILIES, type Metadata, type Pin, type SearchResult, type ViewState, type Zone } from './lib/types';
 
 const numberFormat = new Intl.NumberFormat('en-US');
@@ -98,6 +98,9 @@ export default function App() {
   const [shareMessage, setShareMessage] = useState('');
   const [lotsVisible, setLotsVisible] = useState(true);
   const [lastLot, setLastLot] = useState('');
+  const [parcelMatches, setParcelMatches] = useState<LotFeature[]>([]);
+  const [missingParcels, setMissingParcels] = useState<string[]>([]);
+  const [pinSource, setPinSource] = useState<'dre' | 'search'>('dre');
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [reportsOpen, setReportsOpen] = useState(false);
   const [reportLot, setReportLot] = useState<LotSnapshot | null>(null);
@@ -239,10 +242,57 @@ export default function App() {
       if (center) { void scopeAt(center, true); setFocus({ coordinates: center, zoom: 18, serial: Date.now() }); }
     } catch { if (id === lotSearchId.current) setLotState('error'); }
   }
+  /** Open a parcel by the ID typed in the search box (appraisal districts that publish searchable parcels). */
   async function searchLot(input: string) {
     const id = ++lotSearchId.current;
     if (!normalizeLot(input)) { setLotState('invalid'); return; }
-    setLastLot(normalizeLot(input));
+    setLastLot(input.trim()); setParcelMatches([]); setMissingParcels([]); setLotState('loading');
+    try {
+      const found = await findParcels(input);
+      if (id !== lotSearchId.current) return;
+      if (!found.length) { setLotState('notfound'); return; }
+      if (found.length > 1) { setParcelMatches(found); setLotState('idle'); return; }
+      await openParcel(found[0]);
+    } catch { if (id === lotSearchId.current) setLotState('error'); }
+  }
+  /** Open the statewide parcel card at a point inside a parcel found by ID. */
+  async function openParcel(f: LotFeature) {
+    setParcelMatches([]);
+    const c = insidePoint(f); if (!c) { setLotState('nogeometry'); return; }
+    setQuery(''); setResults([]); setLastLot(''); setLotsVisible(true);
+    setFocus({ coordinates: c, zoom: 18.6, serial: Date.now() });
+    if (window.innerWidth < 760) setRailOpen(false);
+    await lotAt(c);
+  }
+  /** Several parcel IDs in the search box (split by commas, semicolons, new lines, or spaces when every word is an ID). */
+  function parcelList(input: string): string[] {
+    let parts = input.split(/[,;|\n\t]+/).map(s => s.trim()).filter(Boolean);
+    if (parts.length < 2) { const words = input.trim().split(/\s+/); if (words.length > 1 && words.every(w => normalizeLot(w))) parts = words; }
+    return parts.length > 1 && parts.every(s => normalizeLot(s)) ? [...new Set(parts)].slice(0, 100) : [];
+  }
+  /** Pin every parcel in a list on the map (numbered), and list them under the search box. */
+  async function searchParcels(list: string[]) {
+    const id = ++lotSearchId.current;
+    setLastLot(''); setParcelMatches([]); setMissingParcels([]); setLotState('loading');
+    const found: (LotFeature | null)[] = new Array(list.length).fill(null);
+    let next = 0;
+    const worker = async () => { while (next < list.length) { const i = next++; found[i] = (await findParcels(list[i]).catch(() => []))[0] || null; } };
+    await Promise.all(Array.from({ length: Math.min(4, list.length) }, worker));
+    if (id !== lotSearchId.current) return;
+    const out: Pin[] = []; const missing: string[] = [];
+    found.forEach((f, i) => {
+      const c = f && insidePoint(f);
+      if (!f || !c) { missing.push(list[i]); return; }
+      out.push({ n: out.length + 1, lng: c[0], lat: c[1], stars: 0,
+        addr: [String(f.properties.ADDRESS || '').trim() || `Parcel ${f.properties.LABEL}`, f.properties.COUNTY + ' County'].join(', ') });
+    });
+    setMissingParcels(missing);
+    if (!out.length) { setLastLot(list.join(', ')); setLotState('notfound'); return; }
+    setPins(out); setPinSource('search'); setActivePin(null); setLotState('idle'); setQuery(''); setResults([]); setLotsVisible(true);
+    if (window.innerWidth < 760) setRailOpen(false);
+  }
+  async function openMapLot(input: string) {
+    const id = ++lotSearchId.current;
     setLotState('loading');
     try {
       const lot = await findLot(input);
@@ -275,7 +325,8 @@ export default function App() {
       if (window.innerWidth < 760) setRailOpen(false);
     }
   }
-  const lotLike = /^[\d\s]+$/.test(query.trim()) && !!normalizeLot(query);
+  const multiLots = parcelList(query);
+  const lotLike = !multiLots.length && !!normalizeLot(query) && /\d{5}/.test(query.replace(/\D/g, '')) && !/^\d{5}$/.test(query.trim());
   function zoneSummary(z: Zone) {
     return <span className="zone-summary"><i style={{ background: FAMILIES[z.family]?.color }}/>{z.city ? `District ${z.number} · ${z.type.split(' · ')[1] || FAMILIES[z.family]?.label.replace('Zoning · ', '')}` : z.code}</span>;
   }
@@ -303,7 +354,7 @@ export default function App() {
     </header>
     <main className="workspace">
       {metadata && <MapView cmbsTx={cmbsTxOn} initial={initial} selected={selected} milieu={view.milieu} zoneFilter={view.zoneFilter} activityTypes={scopeTypes} visible={view.visible} opacity={opacity} focus={focus} addressCoordinates={addressCoordinates}
-        lotsVisible={lotsVisible} selectedLot={selectedLot} myPins={mine.pins} activeMyPin={activeMine} placing={placing} onPlace={(lng, lat) => void dropPin(lng, lat)} onMyPinClick={id => { setActiveMine(id); setRailOpen(true); }} onMyPinMove={(id, lng, lat) => void movePin(id, lng, lat)} pins={pins} activePin={activePin} onPinClick={choosePin} placePins={!query && browse ? browseList.map(r => ({ id: r.id, title: r.title, coordinates: r.coordinates })) : undefined} placeFit={placeFit} onPlacePinClick={id => { const r = browseList.find(x => x.id === id); if (r) void choose(r); }} onLotClick={lot => void searchLot(lot)} onPointClick={c => void lotAt(c)}
+        lotsVisible={lotsVisible} selectedLot={selectedLot} myPins={mine.pins} activeMyPin={activeMine} placing={placing} onPlace={(lng, lat) => void dropPin(lng, lat)} onMyPinClick={id => { setActiveMine(id); setRailOpen(true); }} onMyPinMove={(id, lng, lat) => void movePin(id, lng, lat)} pins={pins} activePin={activePin} onPinClick={choosePin} placePins={!query && browse ? browseList.map(r => ({ id: r.id, title: r.title, coordinates: r.coordinates })) : undefined} placeFit={placeFit} onPlacePinClick={id => { const r = browseList.find(x => x.id === id); if (r) void choose(r); }} onLotClick={lot => void openMapLot(lot)} onPointClick={c => void lotAt(c)}
         onSelect={code => { setView(current => ({ ...current, zone: code })); const z = zones.find(x => x.code === code); if (z && scope && zoneCity(z) !== scope) setScope(zoneCity(z)); }}
         onMove={position => setView(current => ({ ...current, ...position }))}/>}
       {error && <div className="fatal-error" role="alert">{error}<button onClick={() => window.location.reload()}>Reload map</button></div>}
@@ -311,7 +362,7 @@ export default function App() {
       <aside className={`explorer-rail compact ${railOpen ? '' : 'collapsed'}`} aria-label="Map explorer" style={railOpen ? railDrag.style : undefined}>
         <div className="rail-heading drag-handle" {...railDrag.handle}><span className="grip" aria-hidden="true"/><div className="eyebrow">TEXAS · PARCELS, OWNERS & APPRAISED VALUES</div></div>
         <section className="search-section">
-          <form className="search-input" onSubmit={e => { e.preventDefault(); if (lotLike) void searchLot(query); else if (results[0]) void choose(results[0]); }}><Search size={18}/><input id="atlas-search" value={query} onChange={e => { setQuery(e.target.value); setLotState('idle'); if (e.target.value) setBrowse(null); }} placeholder="Address, city, ZIP, hotel or attraction" autoComplete="off" aria-label="Search a Texas address"/>{query && <button type="button" onClick={() => setQuery('')} aria-label="Clear search"><X size={15}/></button>}</form>
+          <form className="search-input" onSubmit={e => { e.preventDefault(); if (multiLots.length) void searchParcels(multiLots); else if (lotLike) void searchLot(query); else if (results[0]) void choose(results[0]); }}><Search size={18}/><input id="atlas-search" value={query} onPaste={e => { const text = e.clipboardData.getData('text'); if (/\n/.test(text.trim())) { e.preventDefault(); setQuery(text.trim().split(/\s*\n\s*/).join(', ')); setLotState('idle'); setBrowse(null); } }} onChange={e => { setQuery(e.target.value); setLotState('idle'); setParcelMatches([]); if (e.target.value) setBrowse(null); }} placeholder="Address, property ID, city, ZIP or hotel" autoComplete="off" aria-label="Search a Texas address"/>{query && <button type="button" onClick={() => setQuery('')} aria-label="Clear search"><X size={15}/></button>}</form>
           {!query && <div className="browse-chips" role="group" aria-label="Browse places">{BROWSE_CHIPS.map(c => <button key={c.id} className={`chip ${browse?.id === c.id ? 'on' : ''}`} onClick={() => setBrowse(b => b?.id === c.id ? null : c)}>{c.label}</button>)}</div>}
           {!query && browse && <div className="search-results">
             <div className="result-heading"><span>{browse.label} {view.zoom <= 7.5 ? 'across Texas' : 'in the map view'} · nearest first</span></div>
@@ -322,18 +373,21 @@ export default function App() {
             {browseState === 'done' && browseList.length === 0 && <div className="search-feedback">Nothing found in this view. Zoom out or pan, then pick the category again.</div>}
             {browseList.map(r => <button key={r.id} className="result" onClick={() => void choose(r)}><MapPin size={16}/><span><strong>{r.title}</strong><small>{r.subtitle}</small></span><ChevronRight size={14}/></button>)}
           </div>}
-          {lotLike && <button className="result lot-result" onClick={() => void searchLot(query)}><span className="lot-dot"/><span><strong>Parcel {normalizeLot(query)}</strong><small>Open this parcel (SWIS + SBL key)</small></span><ChevronRight size={14}/></button>}
+          {multiLots.length > 0 && <button className="result lot-result" onClick={() => void searchParcels(multiLots)}><span className="lot-dot"/><span><strong>Pin {multiLots.length} parcels</strong><small>{multiLots.slice(0, 4).join(' · ')}{multiLots.length > 4 ? ' …' : ''}</small></span><ChevronRight size={14}/></button>}
+          {lotLike && <button className="result lot-result" onClick={() => void searchLot(query)}><span className="lot-dot"/><span><strong>Parcel {query.trim()}</strong><small>Open this property ID or account ({ID_COUNTIES.join(', ')} counties)</small></span><ChevronRight size={14}/></button>}
+          {parcelMatches.length > 1 && <div className="results">{parcelMatches.map(f => <button key={String(f.properties.NO_LOT)} className="result lot-result" onClick={() => void openParcel(f)}><span className="lot-dot"/><span><strong>Parcel {String(f.properties.LABEL)}</strong><small>{[f.properties.ADDRESS, f.properties.COUNTY + ' County'].filter(Boolean).join(' · ')}</small></span><ChevronRight size={14}/></button>)}</div>}
           {searchState === 'loading' && !lotLike && <div className="search-feedback" role="status"><span className="spinner"/> Searching addresses…</div>}
           {searchState === 'error' && <div className="search-feedback error" role="alert">{searchError}</div>}
           {searchState === 'done' && results.length === 0 && !lotLike && <div className="search-feedback">No matching Texas address. Try number, street and city, e.g. 1100 Congress Ave Austin.</div>}
           {searchState === 'done' && results.length > 0 && <div className="search-results">{results.map(r => <button key={r.id} className="result" onClick={() => void choose(r)}><MapPin size={16}/><span><strong>{r.title}</strong><small>{r.subtitle}</small></span><ChevronRight size={14}/></button>)}{truncated && <div className="result-heading"><span>Refine your search</span></div>}</div>}
           {lotState === 'loading' && <div className="search-feedback" role="status"><span className="spinner"/> Opening parcel…</div>}
-          {lotState === 'notfound' && <div className="search-feedback">{lastLot ? `No parcel ${lastLot}.` : 'No tax parcel found at this point.'}</div>}
+          {lotState === 'notfound' && <div className="search-feedback">{lastLot ? `No parcel ${lastLot} in ${ID_COUNTIES.join(', ')} counties.` : 'No tax parcel found at this point.'}</div>}
           {lotState === 'nogeometry' && <div className="search-feedback">Parcel {selectedLot?.properties.LABEL} has no outline.</div>}
           {lotState === 'error' && <div className="search-feedback error" role="alert">The Texas parcel service did not respond. Try again.</div>}
           {!query && !selectedLot && <p className="search-hint">Search an address, or zoom in and click any yellow parcel.</p>}
+          {missingParcels.length > 0 && <div className="search-feedback">Not found: {missingParcels.join(', ')}</div>}
           {pins.length > 0 && <div className="pin-list">
-            <div className="pin-list-head"><strong>Properties sent from DRE ({pins.length})</strong><button className="text-button" onClick={() => { setPins([]); setActivePin(null); }}><X size={12}/> Clear</button></div>
+            <div className="pin-list-head"><strong>{pinSource === 'search' ? 'Parcels you searched' : 'Properties sent from DRE'} ({pins.length})</strong><button className="text-button" onClick={() => { setPins([]); setActivePin(null); }}><X size={12}/> Clear</button></div>
             {pins.map(p => <button key={p.n} className={`pin-row ${activePin === p.n ? 'on' : ''}`} onClick={() => choosePin(p)}><i className={`dre-pin small${p.stars ? ' rated' : ''}`}>{p.n}</i><span>{p.addr || `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`}</span>{p.stars > 0 && <em>{'★'.repeat(p.stars)}</em>}</button>)}
           </div>}
         </section>

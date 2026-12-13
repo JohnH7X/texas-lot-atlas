@@ -9,8 +9,62 @@ export const LOT_MIN_ZOOM = 16.5;
 export type ParcelProps = { NO_LOT: string; LABEL: string; [field: string]: string | number | null };
 export type LotFeature = Feature<Geometry | null, ParcelProps>;
 
-export function normalizeLot(_input: string): string {
-  return '';
+/** A typed property ID / account / geo ID, with spaces, dashes and dots removed ('' when it does not look like one). */
+export function normalizeLot(input: string): string {
+  const raw = input.trim();
+  if (!/^[A-Za-z0-9][A-Za-z0-9 .\-]*$/.test(raw) || /[A-Za-z]{3}/.test(raw)) return '';
+  const id = raw.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  return id.length >= 5 && id.length <= 30 && (id.match(/\d/g) || []).length >= 5 ? id : '';
+}
+
+/** Appraisal-district parcel layers that can be searched by ID (the statewide StratMap layer only answers map clicks).
+ *  num: numeric fields (property IDs); str: text fields (geo IDs, account numbers). */
+type IdLayer = { county: string; url: string; num?: string[]; str: string[]; addr: string };
+const ID_LAYERS: IdLayer[] = [
+  { county: 'Harris', url: 'https://www.gis.hctx.net/arcgis/rest/services/HCAD/Parcels/MapServer/0/query', str: ['HCAD_NUM', 'acct_num', 'LOWPARCELID'], addr: '' },
+  { county: 'Travis', url: 'https://gis.traviscountytx.gov/server1/rest/services/Boundaries_and_Jurisdictions/TCAD_public/MapServer/0/query', num: ['PROP_ID'], str: ['geo_id'], addr: 'situs_address' },
+  { county: 'Bexar', url: 'https://gis.sara-tx.org/ags1/rest/services/FW_Bexar/BCAD_Parcels_PROD/FeatureServer/0/query', num: ['Prop_id'], str: ['Geo_id'], addr: 'Situs' },
+  { county: 'Tarrant', url: 'https://services5.arcgis.com/3ddLCBXe1bRt7mzj/arcgis/rest/services/Parcels_Public_Vview/FeatureServer/0/query', str: ['ACCOUNT', 'TaxPin_Account'], addr: 'SITUS_ADDR' },
+  { county: 'Fort Bend', url: 'https://services2.arcgis.com/D4saGHECICkCeoJm/arcgis/rest/services/FBCAD_Public_Data/FeatureServer/0/query', str: ['QUICKREFID', 'PROPNUMBER', 'UID'], addr: 'SITUS' },
+  { county: 'Williamson', url: 'https://services1.arcgis.com/Xff0bbfp6vwIWmlU/arcgis/rest/services/WCAD_Tax_Parcels/FeatureServer/0/query', str: ['PARCELID', 'PropertyID'], addr: '' },
+  { county: 'Montgomery', url: 'https://services1.arcgis.com/PRoAPGnMSUqvTrzq/arcgis/rest/services/Tax_Parcel_view/FeatureServer/0/query', num: ['pid'], str: [], addr: '' },
+];
+export const ID_COUNTIES = ID_LAYERS.map(l => l.county);
+
+/** Parcels matching a typed ID in the appraisal districts above (outline, ID, address, county). The same number can be
+ *  a property ID in two counties, so every match is returned. */
+export async function findParcels(input: string): Promise<LotFeature[]> {
+  const id = normalizeLot(input); if (!id) return [];
+  const typed = input.trim().toUpperCase().replace(/'/g, "''");
+  const digits = /^\d+$/.test(id) && id.length <= 12;
+  const parts = await Promise.all(ID_LAYERS.map(async l => {
+    const or = [...(digits ? (l.num || []).map(f => `${f} = ${Number(id)}`) : []), ...l.str.flatMap(f => [`${f} = '${id}'`, `${f} = '${typed}'`])];
+    if (!or.length) return [];
+    const c = new AbortController(); const timer = setTimeout(() => c.abort(), 12000);
+    try {
+      const qs = new URLSearchParams({ where: or.join(' OR '), outFields: '*', returnGeometry: 'true', outSR: '4326', resultRecordCount: '5', f: 'geojson' });
+      const r = await fetch(`${l.url}?${qs}`, { signal: c.signal });
+      const data = r.ok ? await r.json() : null;
+      if (!data || data.error || !Array.isArray(data.features)) return [];
+      return (data.features as LotFeature[]).filter(f => f.geometry).map(f => {
+        const p = f.properties as Record<string, unknown>;
+        const label = String([...(l.num || []), ...l.str].map(k => p[k]).find(v => v != null && String(v).trim() && String(v).replace(/[^A-Za-z0-9]/g, '').toUpperCase().replace(/^0+/, '') === id.replace(/^0+/, '')) ?? input.trim()).trim();
+        const addr = l.addr ? String(p[l.addr] ?? '').replace(/\s+/g, ' ').trim()
+          : [p.site_str_num, p.site_str_name, p.site_str_sfx].filter(x => x != null && String(x).trim()).join(' ');
+        return { ...f, properties: { NO_LOT: `${l.county}-${label}`, LABEL: label, ADDRESS: addr, COUNTY: l.county } as ParcelProps };
+      });
+    } catch { return []; } finally { clearTimeout(timer); }
+  }));
+  return parts.flat();
+}
+
+/** A point inside the parcel (the box centre when it falls inside, else the outer ring's vertex average). */
+export function insidePoint(f: LotFeature): [number, number] | null {
+  const c = lotCenter(f); const g = f.geometry; if (!c || !g) return c;
+  const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+  if (inLot(c, polys as Position[][][])) return c;
+  const ring = (polys[0]?.[0] || []) as Position[]; if (!ring.length) return c;
+  return [ring.reduce((s, q) => s + q[0], 0) / ring.length, ring.reduce((s, q) => s + q[1], 0) / ring.length];
 }
 
 const cache = new Map<string, LotFeature>();
